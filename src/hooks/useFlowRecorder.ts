@@ -201,6 +201,29 @@ export function useFlowRecorder(tab: TabInfo) {
     [commit],
   );
 
+  /** Marca (o desmarca) un paso de escritura para que tome el dato marcado en la página al repetir el flujo. */
+  const setActionVar = useCallback(
+    (flowId: string, actionId: string, on: boolean) => {
+      commit((f) =>
+        f.map((x) =>
+          x.id !== flowId
+            ? x
+            : {
+                ...x,
+                actions: x.actions.map((a) => {
+                  if (a.id !== actionId || (a.type !== 'input' && a.type !== 'select')) return a;
+                  const next = { ...a };
+                  if (on) next.var = true;
+                  else delete next.var;
+                  return next;
+                }),
+              },
+        ),
+      );
+    },
+    [commit],
+  );
+
   /** Anota cómo terminó la última repetición completa de un flujo. */
   const markRun = useCallback(
     (id: string, result: 'ok' | 'fail', note?: string) => {
@@ -239,5 +262,5 @@ export function useFlowRecorder(tab: TabInfo) {
     return () => clearTimeout(t);
   }, [error]);
 
-  return { recording, actions, secs, error, flows, savedKey, lastSavedId, toggle, removeFlow, updateFlow, markRun, importFlows, clearFlows, addCapture };
+  return { recording, actions, secs, error, flows, savedKey, lastSavedId, toggle, removeFlow, updateFlow, setActionVar, markRun, importFlows, clearFlows, addCapture };
 }

@@ -20,7 +20,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { RecordedAction, SavedFlow } from '../types';
-import { describeAction, exportFlows, flowsToMarkdown, parseImport } from '../lib/flows';
+import { describeAction, exportFlows, flowsToMarkdown, flowUsesData, parseImport } from '../lib/flows';
+import { loadUsage, usageToCsv } from '../lib/usageLog';
 import { downloadFile } from '../lib/exportDoc';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { whenLabel } from '../lib/history';
@@ -62,6 +63,7 @@ export default function FlowList({
   onNamed,
   onReplay,
   onUpdate,
+  onToggleVar,
   onDelete,
   onClearAll,
   onImport,
@@ -74,6 +76,7 @@ export default function FlowList({
   onNamed: () => void;
   onReplay: (flow: SavedFlow, actionId?: string) => void;
   onUpdate: (id: string, patch: { title?: string; description?: string; tags?: string[] }) => void;
+  onToggleVar: (flowId: string, actionId: string, on: boolean) => void;
   onDelete: (id: string) => void;
   onClearAll: () => void;
   onImport: (list: SavedFlow[]) => number;
@@ -173,6 +176,22 @@ export default function FlowList({
     }
   };
 
+  const doExportLog = () => {
+    setExpOpen(false);
+    const list = loadUsage();
+    if (list.length === 0) {
+      setNotice('Aún no hay registro: se llena cuando un flujo corre con un dato marcado.');
+      return;
+    }
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      downloadFile({ name: `hanzo-registro-${day}.csv`, mime: 'text/csv', bytes: new TextEncoder().encode(usageToCsv(list)) });
+      setNotice(`Exporté ${list.length} ${list.length === 1 ? 'registro' : 'registros'}.`);
+    } catch {
+      setNotice('No se pudo exportar.');
+    }
+  };
+
   const doImport = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 3_000_000) {
@@ -242,6 +261,17 @@ export default function FlowList({
                 <span>
                   <span className="block text-[13px] font-medium">JSON (.json)</span>
                   <span className="block text-[11.5px] leading-snug text-mute">Copia de seguridad técnica.</span>
+                </span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={doExportLog}
+                className="flex w-full items-start gap-2.5 rounded-lg p-2 text-left hover:bg-paper"
+              >
+                <ListChecks size={16} className="mt-0.5 shrink-0 text-mute" />
+                <span>
+                  <span className="block text-[13px] font-medium">Registro de uso (.csv)</span>
+                  <span className="block text-[11.5px] leading-snug text-mute">Qué flujo corrió con qué dato (enmascarado) y cómo terminó.</span>
                 </span>
               </button>
             </div>
@@ -374,6 +404,7 @@ export default function FlowList({
                                       ? ` · ${f.lastResult === 'ok' ? 'salió bien' : 'no terminó'} ${ago(f.lastRunAt)}`
                                       : ' · sin usar'}
                                     {f.runs ? ` · ${f.runs} ${f.runs === 1 ? 'uso' : 'usos'}` : ''}
+                                    {flowUsesData(f) ? ' · usa dato marcado' : ''}
                                   </span>
                                 </span>
                               </span>
@@ -481,6 +512,18 @@ export default function FlowList({
                                               <span className="min-w-0 flex-1 break-words">{describeAction(a)}</span>
                                               <Play size={11} className="mt-0.5 shrink-0 text-accent-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                                             </button>
+                                            {(a.type === 'input' || a.type === 'select') && (
+                                              <button
+                                                onClick={() => onToggleVar(f.id, a.id, !a.var)}
+                                                aria-pressed={!!a.var}
+                                                title="Al repetir el flujo desde la burbuja «Usar dato», este paso toma el dato que marcaste en la página"
+                                                className={`ml-[34px] mt-0.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${
+                                                  a.var ? 'border-accent bg-accent text-onaccent' : 'border-line text-mute hover:border-accent/50 hover:text-ink'
+                                                }`}
+                                              >
+                                                {a.var ? '✓ Toma el dato marcado' : 'Usar el dato marcado aquí'}
+                                              </button>
+                                            )}
                                           </li>
                                         );
                                       })}

@@ -29,6 +29,7 @@ interface Props {
   savedKey: number;
   onDeleteFlow: (id: string) => void;
   onUpdateFlow: (id: string, patch: { title?: string; description?: string; tags?: string[] }) => void;
+  onToggleVar: (flowId: string, actionId: string, on: boolean) => void;
   onClearFlows: () => void;
   onImportFlows: (list: SavedFlow[]) => number;
   lastSavedId: string | null;
@@ -37,7 +38,7 @@ interface Props {
 const iconBtn =
   'grid h-8 w-8 place-items-center rounded-lg text-mute transition-colors hover:bg-bubble hover:text-ink';
 
-export default function Header({ mode, onModeChange, onOpenHistory, onNewChat, onReplay, busy, flows, savedKey, lastSavedId, onDeleteFlow, onUpdateFlow, onClearFlows, onImportFlows }: Props) {
+export default function Header({ mode, onModeChange, onOpenHistory, onNewChat, onReplay, busy, flows, savedKey, lastSavedId, onDeleteFlow, onUpdateFlow, onToggleVar, onClearFlows, onImportFlows }: Props) {
   const [modeOpen, setModeOpen] = useState(false);
   const [shortOpen, setShortOpen] = useState(false);
   const [nameId, setNameId] = useState<string | null>(null);
@@ -164,6 +165,7 @@ export default function Header({ mode, onModeChange, onOpenHistory, onNewChat, o
                   }}
                   onDelete={onDeleteFlow}
                   onUpdate={onUpdateFlow}
+                  onToggleVar={onToggleVar}
                   onClearAll={onClearFlows}
                   onImport={onImportFlows}
                 />

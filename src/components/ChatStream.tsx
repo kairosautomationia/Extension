@@ -8,6 +8,7 @@ import ApprovalCard from './ApprovalCard';
 import { splitCommand } from '../lib/actions';
 import { buildExport, downloadFile, parseMarkdown, plain, type ExportFormat } from '../lib/exportDoc';
 import { useClickOutside } from '../hooks/useClickOutside';
+import { getData } from '../lib/dataStore';
 
 const inline = (s: string): ReactNode[] =>
   s.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((p, i) =>
@@ -190,10 +191,12 @@ const AgentBlock = memo(function AgentBlock({
   m: msg,
   onToggle,
   onResolve,
+  onRunFlow,
 }: {
   m: AgentMessage;
   onToggle: (id: string) => void;
   onResolve: (ok: boolean) => void;
+  onRunFlow?: (flowId: string, ref: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -227,6 +230,32 @@ const AgentBlock = memo(function AgentBlock({
         {thinking && !msg.plan && !msg.approval && <p className="text-[13px] text-mute">Pensando…</p>}
         {msg.approval && <ApprovalCard approval={msg.approval} onResolve={onResolve} />}
         {msg.answer && <Prose text={msg.answer} streaming={msg.streaming} />}
+        {msg.dataCard && (
+          <div className="space-y-1.5">
+            {msg.dataCard.flows.length === 0 ? (
+              <p className="text-xs leading-snug text-mute">
+                Aún no tienes flujos que usen un dato marcado. En la biblioteca de flujos, abre uno y, en el paso donde se escribe el dato, pulsa «Usar el dato marcado aquí».
+              </p>
+            ) : getData(msg.dataCard.ref) === undefined ? (
+              <p className="text-xs leading-snug text-mute">El dato ya no está en memoria (por seguridad no se guarda). Márcalo de nuevo en la página.</p>
+            ) : (
+              <>
+                <p className="text-xs font-medium text-mute">Ejecutar un flujo con este dato:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {msg.dataCard.flows.map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => onRunFlow?.(f.id, msg.dataCard!.ref)}
+                      className="rounded-full border border-accent/50 px-2.5 py-1 text-xs font-medium text-accent-ink hover:bg-accent hover:text-onaccent"
+                    >
+                      ▶ {f.title}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {msg.stopped && <p className="text-xs italic text-mute">Detenido por el usuario.</p>}
         {finished && (
           <div className="-ml-2 flex gap-1">
@@ -254,9 +283,10 @@ interface Props {
   onPick: (t: string) => void;
   onTogglePlan: (id: string) => void;
   onResolve: (ok: boolean) => void;
+  onRunFlow?: (flowId: string, ref: string) => void;
 }
 
-export default function ChatStream({ messages, tab, onPick, onTogglePlan, onResolve }: Props) {
+export default function ChatStream({ messages, tab, onPick, onTogglePlan, onResolve, onRunFlow }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
@@ -271,7 +301,7 @@ export default function ChatStream({ messages, tab, onPick, onTogglePlan, onReso
           {msg.role === 'user' ? (
             <UserBubble m={msg} />
           ) : (
-            <AgentBlock m={msg} onToggle={onTogglePlan} onResolve={onResolve} />
+            <AgentBlock m={msg} onToggle={onTogglePlan} onResolve={onResolve} onRunFlow={onRunFlow} />
           )}
         </m.div>
       ))}

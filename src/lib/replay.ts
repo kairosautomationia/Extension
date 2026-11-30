@@ -49,7 +49,7 @@ export async function waitReady(tabId: number, ms = 10000): Promise<boolean> {
  * Busca el elemento grabado (por selector; si no coincide, por su etiqueta) y lo marca con data-hanzo-id="0".
  * Calcula su riesgo. Si el selector apunta a algo con otra etiqueta, no se fía y busca por etiqueta.
  */
-export function injectedFind(a: { selector: string; label: string; type: string }): FindRes {
+export function injectedFind(a: { selector: string; label: string; type: string; value?: string }): FindRes {
   const SENSITIVE = /(contrase|passw|clave|tarjeta|card|cvv|cvc|iban|cuenta banc|ssn|c[eé]dula|pasaporte|passport|otp|verificaci)/i;
   const RISKY = /(pagar|pago|comprar|compra|enviar|eliminar|borrar|confirmar|publicar|suscrib|finalizar|pedido|checkout|submit|\bpay\b|\bbuy\b|delete|remove|\bsend\b|order|\bpost\b|publish|confirm|cerrar sesi|sign out|log ?out|transfer)/i;
 
@@ -104,7 +104,9 @@ export function injectedFind(a: { selector: string; label: string; type: string 
   const hint = [label, input.name || '', input.id || '', auto].join(' ');
 
   let risk: Risk = 'normal';
-  if (isField && (type === 'password' || type === 'file' || SENSITIVE.test(hint) || /^cc-/.test(auto))) risk = 'blocked';
+  // «Clave de acceso» de una factura (49 dígitos) no es una contraseña: solo se permite si lo que se va a escribir es exactamente esa clave
+  const claveOk = type !== 'password' && /clave[\s_-]*(de[\s_-]*)?acceso/i.test(hint) && !/(contrase|passw)/i.test(hint) && /^\d{49}$/.test(String(a.value ?? ''));
+  if (isField && (type === 'password' || type === 'file' || (SENSITIVE.test(hint) && !claveOk) || /^cc-/.test(auto))) risk = 'blocked';
   else if (a.type === 'submit' || type === 'submit' || (tag === 'button' && (el as HTMLButtonElement).type === 'submit' && !!el.closest('form')) || (!isField && RISKY.test(label))) risk = 'high';
 
   el.setAttribute('data-hanzo-id', '0');
@@ -126,7 +128,8 @@ export function injectedReplayAct(a: { type: string; value?: string }): { ok: bo
   const isField = tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
   const auto = el.getAttribute('autocomplete') || '';
   const hint = [input.name || '', input.id || '', el.getAttribute('aria-label') || '', input.placeholder || '', auto].join(' ');
-  if (isField && (type === 'password' || type === 'file' || SENSITIVE.test(hint) || /^cc-/.test(auto))) {
+  const claveOk = type !== 'password' && /clave[\s_-]*(de[\s_-]*)?acceso/i.test(hint) && !/(contrase|passw)/i.test(hint) && /^\d{49}$/.test(String(a.value ?? ''));
+  if (isField && (type === 'password' || type === 'file' || (SENSITIVE.test(hint) && !claveOk) || /^cc-/.test(auto))) {
     return { ok: false, msg: 'Campo sensible: bloqueado por seguridad' };
   }
   el.scrollIntoView({ block: 'center', inline: 'center' });

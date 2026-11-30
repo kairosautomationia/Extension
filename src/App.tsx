@@ -7,6 +7,7 @@ import { useSelectionAsk } from './hooks/useSelectionAsk';
 import { useVoiceAgent } from './hooks/useVoiceAgent';
 import { usePanelPresence } from './hooks/usePanelPresence';
 import { selectionPrompt } from './lib/selection';
+import { getData } from './lib/dataStore';
 import Header from './components/Header';
 import HistoryDrawer from './components/HistoryDrawer';
 import ChatStream from './components/ChatStream';
@@ -41,7 +42,11 @@ export default function App() {
   const agent = useAgent(mode, { onCapture, onFlowRun: rec.markRun });
 
   // "Preguntar a Hanzo" desde la burbuja de la página: se envía solo; si Hanzo está ocupado, queda escrito en el cuadro
-  useSelectionAsk((text) => {
+  useSelectionAsk((text, mode) => {
+    if (mode === 'data') {
+      agent.addDataCard(text, rec.flows); // dato reconocido en la página (RUC, clave de acceso…): sin IA
+      return;
+    }
     const q = selectionPrompt(text);
     if (agent.running) setSeed((s) => ({ text: q, n: s.n + 1 }));
     else agent.send(q);
@@ -93,6 +98,7 @@ export default function App() {
         lastSavedId={rec.lastSavedId}
         onDeleteFlow={rec.removeFlow}
         onUpdateFlow={rec.updateFlow}
+        onToggleVar={rec.setActionVar}
         onClearFlows={rec.clearFlows}
         onImportFlows={rec.importFlows}
       />
@@ -104,6 +110,11 @@ export default function App() {
           onPick={(t) => setSeed((s) => ({ text: t, n: s.n + 1 }))}
           onTogglePlan={agent.togglePlan}
           onResolve={agent.resolveApproval}
+          onRunFlow={(flowId, ref) => {
+            const f = rec.flows.find((x) => x.id === flowId);
+            const d = getData(ref);
+            if (f && d !== undefined) void agent.replay(f, undefined, d);
+          }}
         />
       </main>
 

@@ -35,6 +35,8 @@ export interface AgentMessage {
   replay?: boolean;
   /** Respuesta hecha en la extensión (p.ej. tablas extraídas): no se envía al modelo. */
   local?: boolean;
+  /** Dato marcado en la página: el valor real vive solo en memoria (ref), nunca en el historial guardado. */
+  dataCard?: { ref: string; kind: string; flows: { id: string; title: string }[] };
 }
 
 export type Message = UserMessage | AgentMessage;
@@ -59,6 +61,8 @@ export interface RecordedAction {
   label: string;
   /** Texto escrito, opción elegida, tecla (key) o posición de desplazamiento (scroll). */
   value?: string;
+  /** El valor se toma del dato marcado en la página (RUC, clave de acceso, monto…) al repetir; `value` queda como ejemplo. */
+  var?: boolean;
   url: string;
   t: number;
 }

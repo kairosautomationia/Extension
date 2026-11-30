@@ -1,13 +1,16 @@
 import type { RecordedAction, SavedFlow } from '../types';
 
+/** ¿El flujo toma algún valor del dato marcado en la página? */
+export const flowUsesData = (f: SavedFlow): boolean => f.actions.some((a) => a.var === true);
+
 export function describeAction(a: RecordedAction): string {
   switch (a.type) {
     case 'click':
       return `Clic en "${a.label}"`;
     case 'input':
-      return `Escribir "${a.value ?? ''}" en "${a.label}"`;
+      return a.var ? `Escribir el dato marcado en "${a.label}"` : `Escribir "${a.value ?? ''}" en "${a.label}"`;
     case 'select':
-      return `Elegir "${a.value ?? ''}" en "${a.label}"`;
+      return a.var ? `Elegir el dato marcado en "${a.label}"` : `Elegir "${a.value ?? ''}" en "${a.label}"`;
     case 'submit':
       return 'Enviar formulario';
     case 'key':
@@ -64,6 +67,7 @@ function cleanAction(x: unknown): RecordedAction | null {
     t: typeof a.t === 'number' && Number.isFinite(a.t) ? a.t : Date.now(),
   };
   if (typeof a.value === 'string') out.value = a.value.slice(0, 2000);
+  if (a.var === true && (out.type === 'input' || out.type === 'select')) out.var = true;
   return out;
 }
 

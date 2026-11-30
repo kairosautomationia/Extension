@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentMessage, Attachment, Message, PermissionMode, PlanStep, SavedFlow } from '../types';
-import { describeAction as describeRecorded } from '../lib/flows';
+import { describeAction as describeRecorded, flowUsesData } from '../lib/flows';
+import { detectar, maskValue } from '../lib/ecuador';
+import { holdData } from '../lib/dataStore';
+import { addUsage } from '../lib/usageLog';
 import { hostOf, injectedFind, injectedReplayAct, injectedScrollTo, sameUrl, waitReady, type FindRes } from '../lib/replay';
 import { readPageContext, streamAgent, type ApiMessage } from '../lib/api';
 import { tableToMarkdown } from '../lib/exportDoc';
@@ -526,10 +529,24 @@ export function useAgent(mode: PermissionMode, opts: { onCapture?: () => void; o
    * siempre piden aprobación, y los campos de contraseña o pago los completa la persona.
    */
   const replay = useCallback(
-    async (flow: SavedFlow, onlyId?: string) => {
+    async (flow: SavedFlow, onlyId?: string, data?: string) => {
       if (runningRef.current) return;
       const list = onlyId ? flow.actions.filter((a) => a.id === onlyId) : flow.actions;
       if (list.length === 0) return;
+      // Un flujo que toma un dato de la página no se repite sin ese dato: nunca se escribe el valor de ejemplo en un sistema real
+      if (data === undefined && list.some((a) => a.var)) {
+        setMessages((ms) => [
+          ...ms,
+          { id: uid(), role: 'user', text: onlyId ? `▶ Repetir: ${describeRecorded(list[0])}` : `▶ Repetir «${flow.title}»`, attachments: [], local: true },
+          {
+            id: uid(),
+            role: 'agent',
+            local: true,
+            answer: 'Este flujo usa un **dato marcado**. Marca el dato en la página (un RUC, una clave de acceso, un monto…), pulsa «Usar dato» en la burbuja y elige el flujo ahí.',
+          },
+        ]);
+        return;
+      }
       runningRef.current = true;
       const token = { cancelled: false };
       cancelRef.current = token;
@@ -725,7 +742,7 @@ export function useAgent(mode: PermissionMode, opts: { onCapture?: () => void; o
           for (let k = 0; k < 12; k++) {
             check();
             try {
-              f = await inTab(tid, injectedFind, [{ selector: a.selector, label: a.label, type: a.type }]);
+              f = await inTab(tid, injectedFind, [{ selector: a.selector, label: a.label, type: a.type, value: a.var ? data : a.value }]);
             } catch {
               f = undefined; // la página aún está cargando
             }
@@ -767,7 +784,7 @@ export function useAgent(mode: PermissionMode, opts: { onCapture?: () => void; o
             await sleep(450); // alcanzas a ver qué se va a tocar
           }
 
-          const res = await inTab(tid, injectedReplayAct, [{ type: a.type, value: a.value }]);
+          const res = await inTab(tid, injectedReplayAct, [{ type: a.type, value: a.var ? data : a.value }]);
           check();
           if (!res?.ok) {
             final = `No pude ${desc.charAt(0).toLowerCase()}${desc.slice(1)}: ${res?.msg ?? 'sin respuesta'}.`;
@@ -799,6 +816,18 @@ export function useAgent(mode: PermissionMode, opts: { onCapture?: () => void; o
         if (!wasCancelled) {
           // Solo cuenta la repetición completa del flujo (no un paso suelto) y solo si no la cancelaste
           if (!onlyId && began) onFlowRunRef.current?.(flow.id, completed ? 'ok' : 'fail', completed ? undefined : final.replace(/\*\*/g, ''));
+          // Registro de uso con el dato enmascarado (nunca el valor completo)
+          if (!onlyId && began && data !== undefined) {
+            addUsage({
+              t: Date.now(),
+              kind: detectar(data)?.kind ?? 'dato',
+              masked: maskValue(data),
+              flow: flow.title,
+              host: flow.host,
+              result: completed ? 'ok' : 'fail',
+              note: completed ? undefined : final.replace(/\*\*/g, ''),
+            });
+          }
           patch(id, (m) => ({
             ...m,
             answer: final,
@@ -904,5 +933,19 @@ export function useAgent(mode: PermissionMode, opts: { onCapture?: () => void; o
     }
   }, [patch]);
 
-  return { messages, running, send, replay, stop, resolveApproval, togglePlan, reset, load, extractTables };
+  /** Dato marcado en la página (burbuja «Usar dato»): se reconoce aquí, sin IA, y ofrece los flujos que lo usan. */
+  const addDataCard = useCallback((text: string, flows: SavedFlow[]) => {
+    const info = detectar(text);
+    if (!info) {
+      setMessages((ms) => [...ms, { id: uid(), role: 'agent', local: true, answer: 'No pude reconocer ese dato. Marca un RUC, una clave de acceso de factura, un número de DAI o un monto con «$».' }]);
+      return;
+    }
+    const ref = uid();
+    holdData(ref, info.value);
+    const usable = flows.filter(flowUsesData).map((f) => ({ id: f.id, title: f.title }));
+    const answer = `**${info.title}** · ${maskValue(info.value)}\n\n${info.lines.map((l) => `- ${l}`).join('\n')}`;
+    setMessages((ms) => [...ms, { id: uid(), role: 'agent', local: true, answer, dataCard: { ref, kind: info.kind, flows: usable } }]);
+  }, []);
+
+  return { messages, running, send, replay, stop, resolveApproval, togglePlan, reset, load, extractTables, addDataCard };
 }
