@@ -22,12 +22,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 // "Preguntar a Hanzo" (burbuja al seleccionar texto): abre el panel y le deja el texto al panel.
 chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (!msg || msg.type !== 'hanzo-ask' || !sender.tab || sender.tab.windowId === undefined) return;
+  if (!msg || (msg.type !== 'hanzo-ask' && msg.type !== 'hanzo-data') || !sender.tab || sender.tab.windowId === undefined) return;
   const text = String(msg.text || '').slice(0, 1000);
   if (!text) return;
   // Primero abrir el panel (necesita venir de un gesto del usuario), luego guardar el texto
   chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {});
-  chrome.storage.session.set({ hanzoPending: { text, t: Date.now() } }).catch(() => {});
+  const pending = { text, t: Date.now() };
+  if (msg.type === 'hanzo-data') pending.mode = 'data'; // dato reconocido: el panel lo valida sin IA y ofrece sus flujos
+  chrome.storage.session.set({ hanzoPending: pending }).catch(() => {});
 });
 
 // Grupo de pestañas "Hanzo": al abrir el panel, la pestaña activa se mete en un grupo con ese nombre,
